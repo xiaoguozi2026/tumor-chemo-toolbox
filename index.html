@@ -1,0 +1,1430 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>肿瘤化疗工具箱</title>
+<!-- PWA 支持 -->
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#0a0a2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="化疗工具箱">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js')
+        .then(reg => console.log('SW registered:', reg.scope))
+       .catch(err => console.log('SW registration failed:', err));
+    });
+  }
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: #0a0a2e;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    min-height: 100vh;
+    padding: 20px 0;
+  }
+  .phone-frame {
+    width: 375px;
+    height: 812px;
+    background: #fff;
+    border-radius: 40px;
+    overflow: hidden;
+    box-shadow: 0 0 60px rgba(0,120,212,0.3), 0 20px 60px rgba(0,0,0,0.5);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  .status-bar {
+    background: linear-gradient(135deg, #0a0a2e, #1a1a4e);
+    color: white;
+    padding: 8px 20px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+  .notch {
+    width: 100px;
+    height: 28px;
+    background: #0a0a2e;
+    border-radius: 0 0 16px 16px;
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+  }
+  .header {
+    background: linear-gradient(135deg, #0a0a2e, #1a3a6e);
+    color: white;
+    padding: 40px 20px 20px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .header h1 { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+  .header p { font-size: 12px; opacity: 0.7; }
+  .disclaimer-banner {
+    background: linear-gradient(135deg, #c0392b, #e74c3c);
+    color: white;
+    padding: 10px 16px;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.5;
+    border-bottom: 3px solid #a93226;
+    animation: pulse 2s infinite;
+    flex-shrink: 0;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.85; }
+  }
+
+  /* Top tabs - only visible in calc section */
+  .tabs {
+    display: none; /* hidden by default, shown via JS when calc section active */
+    flex-shrink: 0;
+    background: #f0f4f8;
+    padding: 8px;
+    gap: 6px;
+  }
+  .tabs.show { display: flex; }
+  .tab {
+    flex: 1;
+    padding: 10px 4px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: #555;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+  .tab .icon { font-size: 18px; }
+  .tab.active {
+    background: white;
+    color: #1a3a6e;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  }
+
+  /* Section pages - full-page sections */
+  .section {
+    display: none;
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+  }
+  .section.active {
+    display: block;
+  }
+
+  /* Cards */
+  .card {
+    background: #f8fafc;
+    border-radius: 16px;
+    padding: 18px;
+    margin-bottom: 16px;
+    border: 1px solid #e8f0f8;
+  }
+  .card-title {
+    font-size: 14px;
+    color: #1a3a6e;
+    font-weight: 700;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .input-group { margin-bottom: 14px; }
+  .input-group label {
+    display: block;
+    font-size: 13px;
+    color: #444;
+    margin-bottom: 6px;
+    font-weight: 500;
+  }
+  .input-row {
+    display: flex;
+    gap: 10px;
+  }
+  .input-row input {
+    flex: 1;
+    padding: 12px 14px;
+    border: 2px solid #e0e8f0;
+    border-radius: 12px;
+    font-size: 18px;
+    font-weight: 700;
+    text-align: center;
+    color: #1a3a6e;
+    background: white;
+    outline: none;
+    transition: border 0.2s;
+  }
+  .input-row input:focus { border-color: #1a3a6e; }
+  .input-row .unit {
+    display: flex;
+    align-items: center;
+    font-size: 14px;
+    color: #888;
+    font-weight: 600;
+    min-width: 30px;
+  }
+  .btn {
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 14px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-top: 8px;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #1a3a6e, #0a5ca8);
+    color: white;
+  }
+  .btn-primary:active { transform: scale(0.97); opacity: 0.9; }
+  .btn-secondary {
+    background: linear-gradient(135deg, #2980b9, #1a5276);
+    color: white;
+  }
+
+  /* Result boxes */
+  .result-box {
+    background: linear-gradient(135deg, #e8f4fd, #d0e8f8);
+    border-radius: 14px;
+    padding: 16px;
+    text-align: center;
+    margin-top: 14px;
+    border: 2px solid #b8d8f0;
+    display: none;
+  }
+  .result-box.show { display: block; }
+  .result-label { font-size: 13px; color: #1a3a6e; font-weight: 600; }
+  .result-value { font-size: 36px; font-weight: 800; color: #0a5ca8; margin: 4px 0; }
+  .result-unit { font-size: 14px; color: #555; font-weight: 500; }
+  .result-hint { font-size: 12px; color: #888; margin-top: 8px; }
+
+  /* Chemo cards */
+  .chemo-section { margin-top: 14px; }
+  .chemo-section-title {
+    font-size: 13px;
+    color: #1a3a6e;
+    font-weight: 700;
+    margin: 16px 0 10px;
+  }
+  .chemo-card {
+    background: #f8fafc;
+    border: 1px solid #e0e8f0;
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .chemo-card.selected {
+    background: #e8f4fd;
+    border-color: #1a3a6e;
+    box-shadow: 0 0 0 3px rgba(26,58,110,0.1);
+  }
+  .chemo-card:active { transform: scale(0.98); }
+  .chemo-name { font-size: 15px; font-weight: 700; color: #1a3a6e; margin-bottom: 4px; }
+  .chemo-desc { font-size: 12px; color: #666; }
+  .chemo-dose { font-size: 13px; color: #0a5ca8; font-weight: 600; margin-top: 4px; }
+
+  .dose-result {
+    background: linear-gradient(135deg, #1a3a6e, #0a5ca8);
+    border-radius: 16px;
+    padding: 18px;
+    text-align: center;
+    margin-top: 16px;
+    color: white;
+    display: none;
+  }
+  .dose-result.show { display: block; }
+  .dose-result-label { font-size: 13px; opacity: 0.8; margin-bottom: 6px; }
+  .dose-result-value { font-size: 28px; font-weight: 800; }
+  .dose-result-detail { font-size: 12px; opacity: 0.7; margin-top: 6px; }
+
+  /* Dropdown menus */
+  .custom-dropdown { position: relative; }
+  .dropdown-btn {
+    width: 100%;
+    padding: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    border: 2px solid #c0392b;
+    border-radius: 8px;
+    background: #fff;
+    color: #c0392b;
+    cursor: pointer;
+    text-align: left;
+  }
+  .dropdown-menu {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0; right: 0;
+    border: 2px solid #c0392b;
+    border-top: none;
+    border-radius: 0 0 8px 8px;
+    background: #fff;
+    z-index: 100;
+    max-height: 250px;
+    overflow-y: auto;
+  }
+  .dropdown-menu.show { display: block; }
+  .dropdown-item {
+    padding: 12px;
+    cursor: pointer;
+    font-size: 14px;
+    border-bottom: 1px solid #f0f0f0;
+  }
+  .dropdown-item:last-child { border-bottom: none; }
+  .dropdown-item:hover { background: #fff5f5; }
+
+  /* BMI */
+  .bmi-result-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 14px;
+    display: none;
+  }
+  .bmi-result-grid.show { display: grid; }
+  .bmi-mini-card {
+    background: white;
+    border-radius: 12px;
+    padding: 12px;
+    text-align: center;
+    border: 2px solid #e0e8f0;
+  }
+  .bmi-mini-label { font-size: 11px; color: #888; font-weight: 600; }
+  .bmi-mini-value { font-size: 20px; font-weight: 800; margin: 4px 0; }
+  .bmi-category {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .cat-low { background: #fff3cd; color: #856404; }
+  .cat-normal { background: #d4edda; color: #155724; }
+  .cat-over { background: #ffe5d0; color: #c0392b; }
+  .cat-obese { background: #f8d7da; color: #721c24; }
+
+  .disclaimer {
+    background: #fff9e6;
+    border: 1px solid #ffe580;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 11px;
+    color: #856404;
+    line-height: 1.6;
+    margin-top: 16px;
+  }
+
+  /* Follow-up page styles */
+  #section-followup .card { margin-bottom: 12px; }
+
+  /* AE grade panel */
+  .ae-panel {
+    display: none;
+    border: 2px solid #e67e22;
+    border-top: none;
+    border-radius: 0 0 8px 8px;
+    padding: 16px;
+    background: #fffdf7;
+    margin-top: -1px;
+  }
+  .ae-panel.show { display: block; }
+
+  /* Bottom nav */
+  .nav-bar {
+    display: flex;
+    background: white;
+    border-top: 1px solid #eee;
+    padding: 6px 0;
+    flex-shrink: 0;
+    margin-top: auto;
+  }
+  .nav-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 6px 0;
+    color: #aaa;
+    font-size: 10px;
+    gap: 2px;
+    cursor: pointer;
+    transition: color 0.2s;
+    border: none;
+    background: none;
+  }
+  .nav-item.active { color: #1a3a6e; }
+  .nav-item .nav-icon { font-size: 20px; }
+  .nav-item:hover { color: #1a3a6e; }
+
+  .toast {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0,0,0,0.85);
+    color: white;
+    padding: 14px 28px;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    z-index: 9999;
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+    white-space: pre-line;
+    text-align: center;
+  }
+  .toast.show { opacity: 1; }
+
+  /* Dev placeholder */
+  .placeholder-page {
+    text-align: center;
+    padding: 60px 20px;
+    color: #aaa;
+  }
+  .placeholder-page .icon { font-size: 60px; margin-bottom: 20px; }
+  .placeholder-page .title { font-size: 18px; font-weight: 700; color: #555; margin-bottom: 8px; }
+  .placeholder-page .desc { font-size: 13px; color: #999; }
+
+  /* Nutrition module */
+  .nrss-btn { width:100%;padding:12px;font-size:15px;font-weight:600;border:2px solid #27ae60;border-radius:8px;background:#fff;color:#27ae60;cursor:pointer; }
+  .nrss-btn.active { background:#27ae60;color:#fff; }
+  .nrss-panel { border:2px solid #27ae60;border-top:none;border-radius:0 0 8px 8px;padding:16px;background:#fafdfb;margin-top:-1px;display:none; }
+  .nrss-panel.show { display:block; }
+  .nrss-question { margin-bottom:14px; }
+  .nrss-q-label { font-size:13px;font-weight:600;color:#2c3e50;margin-bottom:6px; }
+  .nrss-opt { display:flex;flex-direction:column;gap:4px; }
+  .nrss-opt label { display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;border:1px solid #ddd;font-size:13px;cursor:pointer;background:#fff;transition:all 0.15s; }
+  .nrss-opt label:hover { border-color:#27ae60;background:#f0fff0; }
+  .nrss-opt label input { accent-color:#27ae60;width:16px;height:16px; }
+  .nrss-sub { width:100%;padding:12px;background:#27ae60;color:#fff;border:none;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;margin-top:8px; }
+  .nrss-sub:active { opacity:0.85; }
+  .nrss-result { margin-top:14px;padding:16px;border-radius:12px;text-align:center;display:none; }
+  .nrss-result.show { display:block; }
+  .nrss-result.low { background:#eafaf1;border:2px solid #27ae60; }
+  .nrss-result.risk { background:#fef9e7;border:2px solid #f39c12; }
+  .nrss-result-label { font-size:13px;color:#555; }
+  .nrss-result-score { font-size:36px;font-weight:800;margin:6px 0; }
+  .nrss-result-desc { font-size:13px;line-height:1.6; }
+
+  .nrss-ref { font-size:10px;color:#aaa;margin-top:10px;text-align:center; }
+
+  .pgsga-section { margin-top:14px; }
+  .pgsga-title { font-size:14px;font-weight:700;color:#2c3e50;margin:12px 0 8px; }
+  .pgsga-item { background:#fff;border:1px solid #eee;border-radius:10px;padding:12px;margin-bottom:10px; }
+  .pgsga-item-label { font-size:13px;font-weight:600;color:#2c3e50;margin-bottom:8px; }
+  .pgsga-opt { display:flex;flex-direction:column;gap:4px; }
+  .pgsga-opt label { display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;border:1px solid #ddd;font-size:13px;cursor:pointer;background:#fff; }
+  .pgsga-opt label input { accent-color:#f39c12;width:15px;height:15px; }
+  .pgsga-weight { display:flex;align-items:center;gap:8px;margin-top:8px; }
+  .pgsga-weight input { flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:14px; }
+  .pgsga-score-tag { font-size:11px;background:#f39c12;color:#fff;padding:2px 6px;border-radius:4px;margin-left:4px; }
+  .pgsga-total { background:linear-gradient(135deg,#f39c12,#e67e22);border-radius:12px;padding:16px;text-align:center;color:#fff;margin-top:12px;display:none; }
+  .pgsga-total.show { display:block; }
+  .pgsga-total-label { font-size:12px;opacity:0.9; }
+  .pgsga-total-score { font-size:36px;font-weight:800;margin:4px 0; }
+  .pgsga-interpret { font-size:13px;line-height:1.6; }
+  .nutri-disclaimer { background:#fff9e6;border:1px solid #ffe580;border-radius:10px;padding:10px 12px;font-size:11px;color:#856404;line-height:1.6;margin-top:12px; }
+
+  /* BMI table */
+  .bmi-table-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    border-radius: 8px;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* History */
+  .history {
+    background: #f0f7ff;
+    border-radius: 14px;
+    padding: 14px;
+    margin-top: 14px;
+    display: none;
+  }
+  .history.show { display: block; }
+  .history-title { font-size: 13px; font-weight: 700; color: #1a3a6e; margin-bottom: 10px; }
+  .history-item {
+    background: white;
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border: 1px solid #e0e8f0;
+  }
+  .history-left { font-size: 13px; color: #333; font-weight: 600; }
+  .history-right { font-size: 12px; color: #0a5ca8; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="phone-frame">
+  <div class="notch"></div>
+  <div class="status-bar">
+    <span>14:32</span>
+    <span>📶 📡 🔋</span>
+  </div>
+
+  <div class="header">
+    <h1>🏥 肿瘤化疗工具箱</h1>
+    <p>胃癌 · 结直肠癌 临床计算助手</p>
+  </div>
+  <div class="disclaimer-banner">
+    ⚠️ 免责声明：本工具仅供辅助参考，所有计算结果须经临床医生审核确认，不可直接作为诊疗依据
+  </div>
+
+  <!-- Top tabs: only visible in "calc" section -->
+  <div class="tabs show" id="top-tabs">
+    <button class="tab active" onclick="switchCalcTab('bsa')">
+      <span class="icon">📐</span>
+      <span>体表面积</span>
+    </button>
+    <button class="tab" onclick="switchCalcTab('chemo')">
+      <span class="icon">💊</span>
+      <span>化疗剂量</span>
+    </button>
+    <button class="tab" onclick="switchCalcTab('bmi')">
+      <span class="icon">⚖️</span>
+      <span>BMI指数</span>
+    </button>
+  </div>
+
+  <!-- ==================== SECTION 1: 计算 ==================== -->
+  <div class="section active" id="section-calc">
+    <!-- BSA Page -->
+    <div id="calc-page-bsa">
+      <div class="card">
+        <div class="card-title">📐 体表面积计算</div>
+        <div class="input-group">
+          <label>体重 (kg)</label>
+          <div class="input-row">
+            <input type="number" autocomplete="off" id="bsa-weight" min="1" max="300">
+            <span class="unit">kg</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>身高 (cm)</label>
+          <div class="input-row">
+            <input type="number" autocomplete="off" id="bsa-height" min="1" max="250">
+            <span class="unit">cm</span>
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="calcBSA()">计算体表面积</button>
+        <div class="result-box" id="bsa-result">
+          <div class="result-label">您的体表面积 (BSA)</div>
+          <div class="result-value" id="bsa-value">—</div>
+          <div class="result-unit">m² · Du Bois 公式</div>
+          <div class="result-hint" id="bsa-hint"></div>
+        </div>
+      </div>
+      <div class="chemo-section" id="bsa-chemo-section" style="display:none;">
+        <div class="chemo-section-title">💊 基于BSA的化疗剂量预览</div>
+        <div id="bsa-chemo-preview"></div>
+      </div>
+      <div class="disclaimer">
+        ⚠️ 本工具仅供参考，计算结果需由临床医生根据患者具体情况审核确认，不可直接作为临床决策依据。
+      </div>
+    </div>
+
+    <!-- Chemo Page -->
+    <div id="calc-page-chemo" style="display:none;">
+      <div class="card">
+        <div class="card-title">💊 化疗药物剂量计算</div>
+        <div class="input-group">
+          <label>体重 (kg)</label>
+          <div class="input-row">
+            <input type="number" autocomplete="off" id="chemo-weight" min="1" max="300">
+            <span class="unit">kg</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>身高 (cm)</label>
+          <div class="input-row">
+            <input type="number" autocomplete="off" id="chemo-height" min="1" max="250">
+            <span class="unit">cm</span>
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="calcChemoBSA()">计算 BSA</button>
+      </div>
+
+      <div class="custom-dropdown" style="margin-bottom:12px;">
+        <button class="dropdown-btn" id="chemo-dropdown-btn" onclick="toggleChemodropdown()" style="border-color:#c0392b;color:#c0392b;">
+          💊 请选择化疗方案 ▼
+        </button>
+        <div class="dropdown-menu" id="chemo-dropdown-menu">
+          <div class="dropdown-item" onclick="selectChemodropdown('SOX')">
+            <b>SOX方案</b><br><span style="font-size:12px;color:#7f8c8d;">替吉奥+奥沙利铂 · 胃癌D2根治术后辅助</span>
+          </div>
+          <div class="dropdown-item" onclick="selectChemodropdown('CapeOx')">
+            <b>CapeOx方案</b><br><span style="font-size:12px;color:#7f8c8d;">卡培他滨+奥沙利铂 · 结肠癌辅助/晚期一线</span>
+          </div>
+          <div class="dropdown-item" onclick="selectChemodropdown('FOLFOX')">
+            <b>mFOLFOX6方案</b><br><span style="font-size:12px;color:#7f8c8d;">奥沙利铂+5-FU/亚叶酸钙 · 结直肠癌标准方案</span>
+          </div>
+          <div class="dropdown-item" onclick="selectChemodropdown('FOLFIRI')">
+            <b>FOLFIRI方案</b><br><span style="font-size:12px;color:#7f8c8d;">伊立替康+5-FU/亚叶酸钙 · 结直肠癌二线方案</span>
+          </div>
+          <div class="dropdown-item" onclick="selectChemodropdown('XELOX')">
+            <b>XELOX方案</b><br><span style="font-size:12px;color:#7f8c8d;">卡培他滨+奥沙利铂 · 结直肠癌常用方案</span>
+          </div>
+        </div>
+      </div>
+      <div id="chemo-result-single"></div>
+
+      <!-- 不良反应分级折叠面板 -->
+      <div style="margin-bottom:12px;">
+        <button class="dropdown-btn" id="ae-dropdown-btn" onclick="toggleAePanel()" style="border-color:#e67e22;color:#e67e22;width:100%;">
+          ⚠️ 化疗不良反应分级（CTCAE 5.0）▼
+        </button>
+        <div class="ae-panel" id="ae-panel">
+          <div style="margin-bottom:12px;">
+            <label style="font-size:14px;font-weight:600;color:#2c3e50;">选择不良反应类型</label>
+            <select id="ae-type-select" onchange="showAeInput()" style="width:100%;padding:10px;font-size:14px;border:1px solid #ddd;border-radius:6px;margin-top:6px;background:#fff;">
+              <option value="">-- 请选择 --</option>
+              <option value="neutrophil">中性粒细胞计数降低</option>
+              <option value="platelet">血小板计数降低</option>
+              <option value="wbc">白细胞数降低</option>
+              <option value="anemia">贫血（血红蛋白降低）</option>
+              <option value="nausea">恶心</option>
+              <option value="vomiting">呕吐</option>
+              <option value="alt">ALT（丙氨酸氨基转移酶）增高</option>
+              <option value="ast">AST（天冬氨酸氨基转移酶）增高</option>
+              <option value="bilirubin">血胆红素增高</option>
+            </select>
+          </div>
+          <div id="ae-input-area"></div>
+          <div id="ae-result"></div>
+          <div style="margin-top:8px;font-size:10px;color:#95a5a6;">数据来源：CTCAE v5.0（2017-11-27 NCI发布）</div>
+        </div>
+      </div>
+
+      <div class="disclaimer">
+        ⚠️ 本工具仅供参考，计算结果需由临床医生根据患者具体情况审核确认，不可直接作为临床决策依据。
+      </div>
+    </div>
+
+    <!-- BMI Page -->
+    <div id="calc-page-bmi" style="display:none;">
+      <div class="card">
+        <div class="card-title">⚖️ BMI 指数计算</div>
+        <div class="input-group">
+          <label>体重 (kg)</label>
+          <div class="input-row">
+            <input type="number" autocomplete="off" id="bmi-weight" min="1" max="300">
+            <span class="unit">kg</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>身高 (cm)</label>
+          <div class="input-row">
+            <input type="number" autocomplete="off" id="bmi-height" min="1" max="250">
+            <span class="unit">cm</span>
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="calcBMI()">计算 BMI</button>
+        <div class="result-box" id="bmi-result">
+          <div class="result-label">您的 BMI 指数</div>
+          <div class="result-value" id="bmi-value">—</div>
+          <div class="result-unit">kg/m²</div>
+          <div class="result-hint" id="bmi-category-text"></div>
+        </div>
+        <div class="bmi-result-grid" id="bmi-detail-grid">
+          <div class="bmi-mini-card">
+            <div class="bmi-mini-label">理想体重</div>
+            <div class="bmi-mini-value" id="ideal-weight">—</div>
+            <div class="bmi-mini-label">kg</div>
+          </div>
+          <div class="bmi-mini-card">
+            <div class="bmi-mini-label">体重评估</div>
+            <div class="bmi-mini-value" id="weight-diff">—</div>
+            <div class="bmi-mini-label">kg</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📊 BMI 分级标准（中国标准）</div>
+        <div>
+          <div class="bmi-table-row" style="background:#d4edda;color:#155724;"><span>偏瘦</span><span>&lt; 18.5</span></div>
+          <div class="bmi-table-row" style="background:#d4edda;color:#155724;"><span>正常</span><span>18.5 ~ 23.9</span></div>
+          <div class="bmi-table-row" style="background:#ffe5d0;color:#c0392b;"><span>超重</span><span>24.0 ~ 27.9</span></div>
+          <div class="bmi-table-row" style="background:#f8d7da;color:#721c24;"><span>肥胖</span><span>≥ 28.0</span></div>
+        </div>
+        <div class="disclaimer" style="margin-top:12px;">
+          注：中国BMI标准与WHO标准不同，中国标准更适合中国人群评估。
+        </div>
+      </div>
+      <div class="disclaimer">
+        ⚠️ 本工具仅供参考，计算结果需由临床医生根据患者具体情况审核确认，不可直接作为临床决策依据。
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SECTION 2: 随访 ==================== -->
+  <div class="section" id="section-followup">
+    <div class="card">
+      <div class="card-title">📅 肿瘤术后随访方案</div>
+      <div class="input-group">
+        <label>肿瘤类型</label>
+        <div class="custom-dropdown" style="margin-bottom:8px;">
+          <button class="dropdown-btn" id="fu-cancer-btn" onclick="toggleDropdown('fu-cancer')" style="border-color:#2980b9;color:#2980b9;width:100%;">
+            请选择肿瘤类型 ▼
+          </button>
+          <div class="dropdown-menu" id="fu-cancer-menu">
+            <div class="dropdown-item" onclick="selectFuCancer('crc')" style="border-color:#f0f0f0;">
+              <b>结直肠癌</b><br><span style="font-size:12px;color:#7f8c8d;">CSCO 2024指南</span>
+            </div>
+            <div class="dropdown-item" onclick="selectFuCancer('gc')">
+              <b>胃癌</b><br><span style="font-size:12px;color:#7f8c8d;">CSCO 2024指南</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="fu-stage-area" style="display:none;">
+        <div class="input-group">
+          <label id="fu-stage-label">分期</label>
+          <div class="custom-dropdown" style="margin-bottom:8px;">
+            <button class="dropdown-btn" id="fu-stage-btn" onclick="toggleDropdown('fu-stage')" style="border-color:#2980b9;color:#2980b9;width:100%;">
+              请选择分期 ▼
+            </button>
+            <div class="dropdown-menu" id="fu-stage-menu"></div>
+          </div>
+        </div>
+
+        <div class="input-group">
+          <label>手术日期</label>
+          <div class="input-row">
+            <input type="date" id="fu-surgery-date" autocomplete="off" style="flex:1;padding:12px 14px;border:2px solid #e0e8f0;border-radius:12px;font-size:16px;color:#1a3a6e;">
+          </div>
+        </div>
+
+        <button class="btn btn-secondary" onclick="generateFollowup()" style="background:#2980b9;border:none;color:#fff;">生成随访方案</button>
+      </div>
+    </div>
+
+    <div id="fu-result"></div>
+  </div>
+
+  <!-- ==================== SECTION 3: 营养 ==================== -->
+  <div class="section" id="section-nutrition">
+
+    <!-- NRS-2002 营养风险筛查 -->
+    <div class="card" style="margin-bottom:12px;">
+      <div class="card-title">🩺 NRS-2002 营养风险筛查</div>
+      <p style="font-size:12px;color:#888;margin-bottom:12px;">适用人群：住院患者（≥18岁）。总分≥3分提示营养风险，需进行营养支持。</p>
+      <button class="nrss-btn" id="nrss-btn" onclick="document.getElementById('nrss-panel').classList.toggle('show')">
+        开始评估 ▼
+      </button>
+      <div class="nrss-panel" id="nrss-panel">
+        <!-- Q1: 体质指数 -->
+        <div class="nrss-question">
+          <div class="nrss-q-label">① 过去3个月体重有无下降？</div>
+          <div class="nrss-opt">
+            <label><input type="radio" name="q1" value="0" checked> 无</label>
+            <label><input type="radio" name="q1" value="1"> 1~5 kg</label>
+            <label><input type="radio" name="q1" value="2"> 5~10 kg</label>
+            <label><input type="radio" name="q1" value="3"> 10~15 kg</label>
+            <label><input type="radio" name="q1" value="4"> &gt;15 kg 或说不清</label>
+          </div>
+        </div>
+        <!-- Q2: 食物摄入 -->
+        <div class="nrss-question">
+          <div class="nrss-q-label">② 过去1周食物摄入有无变化？</div>
+          <div class="nrss-opt">
+            <label><input type="radio" name="q2" value="0" checked> 正常（无变化）</label>
+            <label><input type="radio" name="q2" value="1"> 减少（＞正常量的50%~75%）</label>
+            <label><input type="radio" name="q2" value="2"> 减少（＜正常量的25%~50%）</label>
+            <label><input type="radio" name="q2" value="3"> 减少（＜正常量的25%）或完全不能进食</label>
+          </div>
+        </div>
+        <!-- Q3: 疾病严重程度 -->
+        <div class="nrss-question">
+          <div class="nrss-q-label">③ 疾病严重程度（急性并发症/慢性病加重）</div>
+          <div class="nrss-opt">
+            <label><input type="radio" name="q3" value="0" checked> 正常（无应激，无急性病）</label>
+            <label><input type="radio" name="q3" value="1"> 慢性病急性发作（如肝硬化/COPD/糖尿病等慢性病）</label>
+            <label><input type="radio" name="q3" value="2"> 卧床患者（如腹部大手术后/髋部骨折/血液肿瘤化疗/脑梗死等）</label>
+            <label><input type="radio" name="q3" value="3"> ICU患者（如颅脑损伤/骨髓移植/AP等）</label>
+          </div>
+        </div>
+        <!-- Age -->
+        <div class="nrss-question">
+          <div class="nrss-q-label">④ 年龄（周岁）</div>
+          <div class="nrss-opt">
+            <label><input type="radio" name="qage" value="0" checked> &lt;70岁</label>
+            <label><input type="radio" name="qage" value="1"> ≥70岁（加1分）</label>
+          </div>
+        </div>
+        <button class="nrss-sub" onclick="calcNRS()">计算 NRS-2002 评分</button>
+        <div class="nrss-result" id="nrss-result"></div>
+        <div class="nrss-ref">评分标准参考：ESPEN 2002 / 中华医学会肠外肠内营养学分会</div>
+      </div>
+    </div>
+
+    <!-- PG-SGA 营养评估 -->
+    <div class="card" style="margin-bottom:12px;">
+      <div class="card-title">📋 PG-SGA 营养评估（患者主观整体评估）</div>
+      <p style="font-size:12px;color:#888;margin-bottom:12px;">适合肿瘤患者。SGA-B级或C级提示需要营养干预，4分以上建议请营养专科会诊。</p>
+
+      <div class="pgsga-section">
+        <div class="pgsga-title">A. 体重丢失 <span class="pgsga-score-tag">0-4分</span></div>
+        <div class="pgsga-item">
+          <div class="pgsga-item-label">近2周内体重变化</div>
+          <div class="pgsga-opt">
+            <label><input type="radio" name="pg_weight" value="0" checked> 体重无变化（0分）</label>
+            <label><input type="radio" name="pg_weight" value="1"> 体重下降 1~5%（1分）</label>
+            <label><input type="radio" name="pg_weight" value="2"> 体重下降 5~10%（2分）</label>
+            <label><input type="radio" name="pg_weight" value="3"> 体重下降 &gt;10%（3分）</label>
+          </div>
+        </div>
+        <div class="pgsga-weight">
+          <input type="number" id="pg-current-weight" placeholder="当前体重(kg)" style="flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:14px;">
+          <span style="font-size:13px;color:#888;">kg</span>
+        </div>
+      </div>
+
+      <div class="pgsga-section">
+        <div class="pgsga-title">B. 疾病与营养需求 <span class="pgsga-score-tag">0-3分</span></div>
+        <div class="pgsga-item">
+          <div class="pgsga-item-label">原发疾病相关应激</div>
+          <div class="pgsga-opt">
+            <label><input type="radio" name="pg_disease" value="0" checked> 无（0分）</label>
+            <label><input type="radio" name="pg_disease" value="1"> 轻-中度应激（1分）<br><span style="font-size:11px;color:#888;">如：胃癌/结直肠癌/乳腺癌早期</span></label>
+            <label><input type="radio" name="pg_disease" value="2"> 重度应激（2分）<br><span style="font-size:11px;color:#888;">如：胰腺癌/肝癌晚期/梗阻/活动性出血</span></label>
+            <label><input type="radio" name="pg_disease" value="3"> 极高应激（3分）<br><span style="font-size:11px;color:#888;">如：骨髓移植/大剂量化疗/ICU</span></label>
+          </div>
+        </div>
+      </div>
+
+      <div class="pgsga-section">
+        <div class="pgsga-title">C. 代谢需求 <span class="pgsga-score-tag">0-1分</span></div>
+        <div class="pgsga-item">
+          <div class="pgsga-item-label">代谢应激状态</div>
+          <div class="pgsga-opt">
+            <label><input type="radio" name="pg_metabolic" value="0" checked> 无发热、无持续性腹泻（0分）</label>
+            <label><input type="radio" name="pg_metabolic" value="1"> 有发热/腹泻/伤口/感染等（1分）</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="pgsga-section">
+        <div class="pgsga-title">D. 肌肉状态评估（医生/护士填写）<span class="pgsga-score-tag">0-4分</span></div>
+        <div class="pgsga-item">
+          <div class="pgsga-item-label">颞肌/肩胛冈/骨间肌/股四头肌/腓肠肌</div>
+          <div class="pgsga-opt">
+            <label><input type="radio" name="pg_muscle" value="0" checked> 无肌肉消耗（0分）</label>
+            <label><input type="radio" name="pg_muscle" value="1"> 轻度消耗（1分）</label>
+            <label><input type="radio" name="pg_muscle" value="2"> 中度消耗（2分）</label>
+            <label><input type="radio" name="pg_muscle" value="3"> 重度消耗（3分）</label>
+            <label><input type="radio" name="pg_muscle" value="4"> "恶液质"（4分）</label>
+          </div>
+        </div>
+      </div>
+
+
+      <div class="pgsga-section">
+        <div class="pgsga-title">E. 体能状态</div>
+        <div class="pgsga-item">
+          <div class="pgsga-item-label">ECOG评分 / KPS评分</div>
+          <div class="pgsga-opt">
+            <label><input type="radio" name="pg_perf" value="0" checked> 正常活动（0分）</label>
+            <label><input type="radio" name="pg_perf" value="1"> 较重活动受限（1分）</label>
+            <label><input type="radio" name="pg_perf" value="2"> 日常生活能自理（2分）</label>
+            <label><input type="radio" name="pg_perf" value="3"> 卧床不起（3分）</label>
+          </div>
+        </div>
+      </div>
+
+      <button class="nrss-sub" style="background:#f39c12;" onclick="calcPGSGA()">计算 PG-SGA 评分</button>
+      <div class="pgsga-total" id="pgsga-total"></div>
+    </div>
+
+    <div class="nutri-disclaimer">
+      ⚠️ 免责声明：NRS-2002和PG-SGA为营养筛查工具，评估结果仅供参考，不替代专业临床营养评估和诊疗决策。<br>
+      数据来源：NRS-2002（Kondrup et al. ESPEN 2002）、PG-SGA（Ottery FD 2005）
+    </div>
+  </div>
+
+  <!-- ==================== SECTION 4: 不良反应 ==================== -->
+  <div class="section" id="section-toxicity">
+    <div class="placeholder-page">
+      <div class="icon">⚠️</div>
+      <div class="title">不良反应追踪</div>
+      <div class="desc">开发中，即将上线<br>将支持不良反应记录与趋势分析</div>
+    </div>
+  </div>
+
+  <!-- Bottom Nav -->
+  <div class="nav-bar">
+    <button class="nav-item active" onclick="switchSection('calc')">
+      <span class="nav-icon">🧮</span>
+      <span>计算</span>
+    </button>
+    <button class="nav-item" onclick="switchSection('followup')">
+      <span class="nav-icon">📅</span>
+      <span>随访</span>
+    </button>
+    <button class="nav-item" onclick="switchSection('nutrition')">
+      <span class="nav-icon">🥗</span>
+      <span>营养</span>
+    </button>
+    <button class="nav-item" onclick="switchSection('toxicity')">
+      <span class="nav-icon">⚠️</span>
+      <span>不良反应</span>
+    </button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let currentBSA = null;
+let currentWeight = null;
+let currentHeight = null;
+let selectedRegimen = null;
+let fuCancerType = '';
+let fuStageVal = '';
+
+// ============ Section switching ============
+function switchSection(name) {
+  // Hide all sections
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  // Show target section
+  document.getElementById('section-' + name).classList.add('active');
+  // Update bottom nav
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  const navMap = {calc:0, followup:1, nutrition:2, toxicity:3};
+  document.querySelectorAll('.nav-item')[navMap[name]].classList.add('active');
+  // Show/hide top tabs
+  const topTabs = document.getElementById('top-tabs');
+  if (name === 'calc') {
+    topTabs.classList.add('show');
+  } else {
+    topTabs.classList.remove('show');
+  }
+  // Scroll to top
+  document.querySelector('.phone-frame').scrollTop = 0;
+}
+
+// ============ Calc sub-tab switching ============
+function switchCalcTab(tab) {
+  document.querySelectorAll('#top-tabs .tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('#section-calc > div').forEach(p => p.style.display = 'none');
+  document.getElementById('calc-page-' + tab).style.display = 'block';
+  event.target.closest('.tab').classList.add('active');
+}
+
+// ============ Toast ============
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// ============ Validation ============
+function validateInput(w, h) {
+  const weight = parseFloat(w);
+  const height = parseFloat(h);
+  if (isNaN(weight) || isNaN(height)) return {valid: false, msg: '请输入数字'};
+  if (weight <= 0 || height <= 0) return {valid: false, msg: '数值必须大于0'};
+  if (weight < 20 || weight > 300) return {valid: false, msg: '体重应在20-300kg之间'};
+  if (height < 50 || height > 250) return {valid: false, msg: '身高应在50-250cm之间'};
+  return {valid: true, weight, height};
+}
+
+// ============ BSA ============
+function calcBSA() {
+  const w = document.getElementById('bsa-weight').value;
+  const h = document.getElementById('bsa-height').value;
+  const v = validateInput(w, h);
+  if (!v.valid) { showToast(v.msg); return; }
+  currentWeight = v.weight;
+  currentHeight = v.height;
+  const bsa = 0.007184 * Math.pow(v.weight, 0.425) * Math.pow(v.height, 0.725);
+  currentBSA = bsa;
+  document.getElementById('bsa-value').textContent = bsa.toFixed(2);
+  let hint = bsa < 1.5 ? 'BSA偏低，化疗剂量需注意下限' : bsa > 2.0 ? 'BSA偏高，需注意剂量上限' : 'BSA处于正常范围';
+  document.getElementById('bsa-hint').textContent = hint;
+  document.getElementById('bsa-result').classList.add('show');
+  showBSAPreview(bsa);
+}
+
+function showBSAPreview(bsa) {
+  const regimens = [
+    {name:'奥沙利铂', dose:130, note:'mFOLFOX6 / CapeOx / SOX方案'},
+    {name:'紫杉醇', dose:175, note:'胃癌常用剂量'},
+    {name:'伊立替康', dose:180, note:'FOLFIRI方案'},
+    {name:'多西他赛', dose:75, note:'单药或联合方案'},
+  ];
+  document.getElementById('bsa-chemo-preview').innerHTML = regimens.map(r => {
+    const total = (r.dose * bsa).toFixed(1);
+    return `<div class="chemo-card" style="margin-bottom:8px;"><div class="chemo-name">${r.name}</div><div class="chemo-dose">${r.dose}mg/m² × ${bsa.toFixed(2)}m² = <span style="color:#c0392b;font-weight:800">${total}mg</span></div><div class="chemo-desc">${r.note}</div></div>`;
+  }).join('');
+  document.getElementById('bsa-chemo-section').style.display = 'block';
+}
+
+// ============ Chemo ============
+function calcChemoBSA() {
+  const w = document.getElementById('chemo-weight').value;
+  const h = document.getElementById('chemo-height').value;
+  const v = validateInput(w, h);
+  if (!v.valid) { showToast(v.msg); return; }
+  currentWeight = v.weight;
+  currentHeight = v.height;
+  const bsa = 0.007184 * Math.pow(w, 0.425) * Math.pow(h, 0.725);
+  currentBSA = bsa;
+  document.getElementById('bsa-weight').value = w;
+  document.getElementById('bsa-height').value = h;
+  showToast('BSA已计算: ' + bsa.toFixed(2) + ' m²\n请选择化疗方案查看剂量');
+}
+
+const regimenData = {
+  'SOX':     { mainDose: 130, secDose: 40,  label: '替吉奥 + 奥沙利铂（SOX方案）',
+    detail: (m, s) => `替吉奥: ${s}mg bid × 14天\n奥沙利铂: ${m}mg iv d1` },
+  'CapeOx':  { mainDose: 130, secDose: 40,  label: '卡培他滨 + 奥沙利铂（CapeOx方案）',
+    detail: (m, s) => `卡培他滨: ${s}mg bid × 14天\n奥沙利铂: ${m}mg iv d1` },
+  'FOLFOX':  { mainDose: 85,  secDose: 400, label: '奥沙利铂 + 5-FU（mFOLFOX6方案）',
+    detail: (m, s) => `奥沙利铂: ${m}mg iv d1\n5-FU: ${s}mg iv d1\n亚叶酸钙: ${(400*currentBSA).toFixed(1)}mg iv d1` },
+  'FOLFIRI': { mainDose: 180, secDose: 600, label: '伊立替康 + 5-FU（FOLFIRI方案）',
+    detail: (m, s) => `伊立替康: ${m}mg iv d1\n5-FU: ${s}mg iv d1\n亚叶酸钙: ${(200*currentBSA).toFixed(1)}mg iv d1` },
+  'XELOX':   { mainDose: 130, secDose: 1000,label: '奥沙利铂 + 卡培他滨（XELOX方案）',
+    detail: (m, s) => `奥沙利铂: ${m}mg iv d1\n卡培他滨: ${s}mg bid × 14天` },
+};
+
+function toggleChemodropdown() {
+  document.getElementById('chemo-dropdown-menu').classList.toggle('show');
+}
+function selectChemodropdown(name) {
+  if (!currentBSA) { showToast('请先输入体重和身高，计算BSA'); return; }
+  const labels = {
+    'SOX':'SOX方案（替吉奥+奥沙利铂）',
+    'CapeOx':'CapeOx方案（卡培他滨+奥沙利铂）',
+    'FOLFOX':'mFOLFOX6方案（奥沙利铂+5-FU）',
+    'FOLFIRI':'FOLFIRI方案（伊立替康+5-FU）',
+    'XELOX':'XELOX方案（卡培他滨+奥沙利铂）',
+  };
+  document.getElementById('chemo-dropdown-btn').innerHTML = '💊 ' + labels[name] + ' ▼';
+  document.getElementById('chemo-dropdown-menu').classList.remove('show');
+  const d = regimenData[name];
+  const mainTotal = (d.mainDose * currentBSA).toFixed(1);
+  const secTotal = (d.secDose * currentBSA).toFixed(1);
+  document.getElementById('chemo-result-single').innerHTML = `
+    <div style="background:#fff5f5;border:2px solid #c0392b;border-radius:12px;padding:16px;margin-top:12px;text-align:center;">
+      <div style="font-size:14px;color:#7f8c8d;margin-bottom:8px;">${d.label}</div>
+      <div style="font-size:32px;font-weight:800;color:#c0392b;">${mainTotal} <span style="font-size:16px;">mg</span></div>
+      <div style="font-size:13px;color:#2c3e50;margin-top:8px;white-space:pre-line;">${d.detail(mainTotal, secTotal)}</div>
+      <div style="font-size:11px;color:#95a5a6;margin-top:8px;">BSA: ${currentBSA.toFixed(2)} m² | 标准剂量: ${d.mainDose}mg/m²</div>
+    </div>`;
+}
+document.addEventListener('click', function(event) {
+  const dd = document.getElementById('chemo-dropdown-menu');
+  const btn = document.getElementById('chemo-dropdown-btn');
+  if (!btn.contains(event.target) && !dd.contains(event.target)) dd.classList.remove('show');
+});
+
+// ============ BMI ============
+function calcBMI() {
+  const w = document.getElementById('bmi-weight').value;
+  const h = document.getElementById('bmi-height').value;
+  const v = validateInput(w, h);
+  if (!v.valid) { showToast(v.msg); return; }
+  const h_m = v.height / 100;
+  const bmi = v.weight / (h_m * h_m);
+  const ideal = 22 * h_m * h_m;
+  const diff = (w - ideal).toFixed(1);
+  document.getElementById('bmi-value').textContent = bmi.toFixed(1);
+  let catText = '', catClass = '';
+  if (bmi < 18.5) { catText = '偏瘦 · 建议加强营养支持'; catClass = 'cat-low'; }
+  else if (bmi < 24) { catText = '正常 · 体重管理良好'; catClass = 'cat-normal'; }
+  else if (bmi < 28) { catText = '超重 · 建议饮食控制'; catClass = 'cat-over'; }
+  else { catText = '肥胖 · 需积极干预'; catClass = 'cat-obese'; }
+  document.getElementById('bmi-category-text').innerHTML = `<span class="bmi-category ${catClass}">${catText}</span>`;
+  document.getElementById('ideal-weight').textContent = ideal.toFixed(1);
+  document.getElementById('weight-diff').textContent = (diff > 0 ? '+' : '') + diff;
+  document.getElementById('bmi-result').classList.add('show');
+  document.getElementById('bmi-detail-grid').classList.add('show');
+}
+
+// ============ AE Grading (CTCAE 5.0) ============
+function toggleAePanel() {
+  const panel = document.getElementById('ae-panel');
+  const btn = document.getElementById('ae-dropdown-btn');
+  panel.classList.toggle('show');
+  btn.innerHTML = panel.classList.contains('show')
+    ? '⚠️ 化疗不良反应分级（CTCAE 5.0）▲'
+    : '⚠️ 化疗不良反应分级（CTCAE 5.0）▼';
+}
+
+const aeGrades = {
+  neutrophil: {
+    name: '中性粒细胞计数降低', unit: '×10⁹/L',
+    ranges: [{g:1, lo:1.0, hi:1.5},{g:2, lo:0.5, hi:1.0},{g:3, lo:null, hi:0.5}],
+    desc: '输入中性粒细胞计数（×10⁹/L）', inputLabel: '中性粒细胞', hasBaseline: false,
+  },
+  platelet: {
+    name: '血小板计数降低', unit: '×10⁹/L',
+    ranges: [{g:1, lo:50.0, hi:75.0},{g:2, lo:25.0, hi:50.0},{g:3, lo:null, hi:25.0}],
+    desc: '输入血小板计数（×10⁹/L）', inputLabel: '血小板', hasBaseline: false,
+  },
+  wbc: {
+    name: '白细胞数降低', unit: '×10⁹/L',
+    ranges: [{g:1, lo:2.0, hi:3.0},{g:2, lo:1.0, hi:2.0},{g:3, lo:null, hi:1.0}],
+    desc: '输入白细胞数（×10⁹/L）', inputLabel: '白细胞', hasBaseline: false,
+  },
+  anemia: {
+    name: '贫血（血红蛋白降低）', unit: 'g/L',
+    ranges: [{g:1,lo:80,hi:100},{g:2,lo:65,hi:80},{g:3,lo:null,hi:65}],
+    desc: '输入血红蛋白（g/L）', inputLabel: '血红蛋白', hasBaseline: false,
+    clinicalNote: '3级需输血，4级危及生命（CTCAE 5.0）',
+  },
+  nausea: {
+    name: '恶心', isClinical: true,
+    grades: [{g:1,text:'食欲降低，不伴进食习惯改变'},{g:2,text:'经口摄食减少，不伴明显体重下降、脱水或营养不良'},{g:3,text:'经口摄入能量和水分不足；需要鼻饲、全肠外营养或住院'}],
+    desc: '根据临床表现选择分级',
+  },
+  vomiting: {
+    name: '呕吐', isClinical: true,
+    grades: [{g:1,text:'不需要进行干预'},{g:2,text:'门诊静脉补液；需要进行医学干预'},{g:3,text:'需要鼻饲、全胃肠外营养或住院治疗'},{g:4,text:'危及生命'}],
+    desc: '根据临床表现选择分级',
+  },
+  alt: {
+    name: 'ALT（丙氨酸氨基转移酶）增高', unit: '×ULN',
+    ranges: [{g:1,lo:1,hi:3.0,label:'>ULN～3.0×ULN'},{g:2,lo:3.0,hi:5,label:'>3.0～5×ULN'},{g:3,lo:5,hi:20,label:'>5～20×ULN'},{g:4,lo:20,hi:null,label:'>20×ULN'}],
+    desc: '输入ALT倍数（正常值上限的倍数）', inputLabel: 'ALT', hasBaseline: true,
+    baselineLabel: '基线是否正常？',
+    note1: '基线正常时（CTCAE v5.0）：1级>ULN～3×ULN，2级>3～5×ULN，3级>5～20×ULN，4级>20×ULN',
+    note2: '基线不正常时：1级>1.5～3倍基线，2级>3～5倍基线，3级>5～10倍基线，4级>10倍基线',
+  },
+  ast: {
+    name: 'AST（天冬氨酸氨基转移酶）增高', unit: '×ULN',
+    ranges: [{g:1,lo:1,hi:3.0,label:'>ULN～3.0×ULN'},{g:2,lo:3.0,hi:5,label:'>3.0～5×ULN'},{g:3,lo:5,hi:20,label:'>5～20×ULN'},{g:4,lo:20,hi:null,label:'>20×ULN'}],
+    desc: '输入AST倍数（正常值上限的倍数）', inputLabel: 'AST', hasBaseline: true,
+    baselineLabel: '基线是否正常？',
+    note1: '基线正常时（CTCAE v5.0）：1级>ULN～3×ULN，2级>3～5×ULN，3级>5～20×ULN，4级>20×ULN',
+    note2: '基线不正常时：1级>1.5～3倍基线，2级>3～5倍基线，3级>5～10倍基线，4级>10倍基线',
+  },
+  bilirubin: {
+    name: '血胆红素增高', unit: '×ULN',
+    ranges: [{g:1,lo:1,hi:1.5,label:'>ULN～1.5×ULN'},{g:2,lo:1.5,hi:3.0,label:'>1.5～3.0×ULN'},{g:3,lo:3.0,hi:10,label:'>3.0～10×ULN'},{g:4,lo:10,hi:null,label:'>10×ULN'}],
+    desc: '输入胆红素倍数（正常值上限的倍数）', inputLabel: '胆红素', hasBaseline: true,
+    baselineLabel: '基线是否正常？',
+    note1: '基线正常时（CTCAE v5.0）：1级>ULN～1.5×ULN，2级>1.5～3.0×ULN，3级>3.0～10×ULN，4级>10×ULN',
+    note2: '基线不正常时：1级>1～1.5倍基线，2级>1.5～3.0倍基线，3级>3.0～10倍基线，4级>10倍基线',
+  },
+};
+
+function showAeInput() {
+  const type = document.getElementById('ae-type-select').value;
+  const area = document.getElementById('ae-input-area');
+  document.getElementById('ae-result').innerHTML = '';
+  if (!type) { area.innerHTML = ''; return; }
+  const ae = aeGrades[type];
+  let html = `<div style="margin-bottom:10px;"><label style="font-size:13px;color:#555;">${ae.desc}</label>`;
+  if (ae.hasBaseline) {
+    html += `<div style="margin-top:6px;">
+      <label style="font-size:13px;color:#555;">${ae.baselineLabel}</label>
+      <select id="ae-baseline" style="width:100%;padding:8px;font-size:14px;border:1px solid #ddd;border-radius:6px;margin-top:4px;background:#fff;">
+        <option value="normal">基线正常</option><option value="abnormal">基线不正常</option>
+      </select></div>`;
+  }
+  html += `<div style="display:flex;gap:8px;margin-top:8px;">
+    <input type="number" id="ae-value" step="0.1" autocomplete="off" placeholder="输入数值" style="flex:1;padding:10px;font-size:16px;border:1px solid #ddd;border-radius:6px;">
+    <button onclick="calcAeGrade('${type}')" style="padding:10px 20px;background:#e67e22;color:#fff;border:none;border-radius:6px;font-size:14px;font-weight:600;cursor:pointer;">分级</button>
+    </div></div>`;
+  if (ae.grades) html += buildGradeTable(ae.grades);
+  area.innerHTML = html;
+}
+
+function buildGradeTable(grades) {
+  const colors = {1:'#27ae60',2:'#f39c12',3:'#e74c3c',4:'#8e44ad'};
+  let html = '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;">';
+  html += '<tr style="background:#f8f9fa;"><th style="padding:8px;border:1px solid #eee;text-align:center;">分级</th><th style="padding:8px;border:1px solid #eee;">标准</th></tr>';
+  grades.forEach(g => {
+    html += `<tr><td style="padding:8px;border:1px solid #eee;text-align:center;font-weight:700;color:${colors[g.g]};">${g.g}级</td><td style="padding:8px;border:1px solid #eee;">${g.text}</td></tr>`;
+  });
+  html += '</table>';
+  return html;
+}
+
+function calcAeGrade(type) {
+  const ae = aeGrades[type];
+  const val = parseFloat(document.getElementById('ae-value').value);
+  if (isNaN(val) || val < 0) { showToast('请输入有效数值'); return; }
+  const isBaselineNormal = ae.hasBaseline ? (document.getElementById('ae-baseline').value === 'normal') : true;
+  let grade = 0, gradeText = '';
+  if (type === 'anemia') {
+    if (val >= 80 && val < 100) { grade = 1; gradeText = '<正常值下限～100g/L'; }
+    else if (val >= 65 && val < 80) { grade = 2; gradeText = '<80g/L'; }
+    else if (val < 65) { grade = 3; gradeText = '<65g/L，需要输血'; }
+  } else if (type === 'alt' || type === 'ast') {
+    if (isBaselineNormal) {
+      if (val > 1 && val <= 3) { grade = 1; gradeText = '>ULN～3.0×ULN'; }
+      else if (val > 3 && val <= 5) { grade = 2; gradeText = '>3.0～5×ULN'; }
+      else if (val > 5 && val <= 20) { grade = 3; gradeText = '>5～20×ULN'; }
+      else if (val > 20) { grade = 4; gradeText = '>20×ULN'; }
+    } else {
+      if (val > 1 && val <= 3) { grade = 1; gradeText = '>1.5～3倍基线值'; }
+      else if (val > 3 && val <= 5) { grade = 2; gradeText = '>3～5倍基线值'; }
+      else if (val > 5) { grade = (val > 20) ? 4 : 3; gradeText = val > 20 ? '>20倍基线值' : '>5～20倍基线值'; }
+    }
+  } else if (type === 'bilirubin') {
+    if (isBaselineNormal) {
+      if (val > 1 && val <= 1.5) { grade = 1; gradeText = '>ULN～1.5×ULN'; }
+      else if (val > 1.5 && val <= 3.0) { grade = 2; gradeText = '>1.5～3.0×ULN'; }
+      else if (val > 3.0 && val <= 10) { grade = 3; gradeText = '>3.0～10×ULN'; }
+      else if (val > 10) { grade = 4; gradeText = '>10×ULN'; }
+    } else {
+      if (val > 1 && val <= 1.5) { grade = 1; gradeText = '>1～1.5倍基线值'; }
+      else if (val > 1.5 && val <= 3.0) { grade = 2; gradeText = '>1.5～3.0倍基线值'; }
+      else if (val > 3.0) { grade = (val > 10) ? 4 : 3; gradeText = val > 10 ? '>10倍基线值' : '>3.0～10倍基线值'; }
+    }
+  } else {
+    for (let i = ae.ranges.length - 1; i >= 0; i--) {
+      const r = ae.ranges[i];
+      if (r.hi !== null && val < r.hi) { grade = r.g; break; }
+      if (r.hi === null && r.lo !== null && val < r.lo) { grade = r.g; break; }
+    }
+  }
+  if (grade === 0) gradeText = '正常范围或未达到1级标准';
+
+  const colors = {0:'#95a5a6',1:'#27ae60',2:'#f39c12',3:'#e74c3c',4:'#8e44ad'};
+  const bgColors = {0:'#f8f9fa',1:'#eafaf1',2:'#fef9e7',3:'#fdedec',4:'#f4ecf7'};
+  const labels = {0:'未分级',1:'轻度',2:'中度',3:'重度',4:'危及生命'};
+  let resultHtml = `<div style="background:${bgColors[grade]};border:2px solid ${colors[grade]};border-radius:12px;padding:16px;margin-top:12px;text-align:center;">
+    <div style="font-size:13px;color:#7f8c8d;">${ae.name}</div>
+    <div style="font-size:36px;font-weight:800;color:${colors[grade]};margin:8px 0;">${grade}级</div>
+    <div style="font-size:14px;color:#2c3e50;">${labels[grade]}</div>
+    <div style="font-size:13px;color:#555;margin-top:6px;">当前值: ${val} ${ae.unit||''} → ${gradeText}</div>`;
+  if (ae.hasBaseline) resultHtml += `<div style="font-size:11px;color:#95a5a6;margin-top:4px;">基线: ${isBaselineNormal?'正常':'不正常'}</div>`;
+  if (ae.clinicalNote) resultHtml += `<div style="font-size:11px;color:#e74c3c;margin-top:6px;">💡 ${ae.clinicalNote}</div>`;
+  resultHtml += `<div style="margin-top:12px;text-align:left;font-size:12px;"><div style="font-weight:600;margin-bottom:6px;">📋 分级参考表：</div>`;
+  if (ae.ranges) {
+    resultHtml += '<table style="width:100%;border-collapse:collapse;">';
+    ae.ranges.forEach(r => {
+      const lo = r.lo !== null ? r.lo : '—';
+      const hi = r.hi !== null ? r.hi : '—';
+      resultHtml += `<tr><td style="padding:4px 8px;border:1px solid #eee;font-weight:600;color:${colors[r.g]};">${r.g}级</td><td style="padding:4px 8px;border:1px solid #eee;">${r.label||lo+'～'+hi+' '+(ae.unit||'')}</td></tr>`;
+    });
+    resultHtml += '</table>';
+  }
+  if (ae.note1) {
+    resultHtml += `<div style="margin-top:6px;font-size:11px;color:#7f8c8d;">📌 ${ae.note1}</div>`;
+    resultHtml += `<div style="font-size:11px;color:#7f8c8d;">📌 ${ae.note2}</div>`;
+  }
+  resultHtml += '</div></div>';
+  document.getElementById('ae-result').innerHTML = resultHtml;
+}
+
+// ============ Follow-up ============
+const stageOptions = {
+  crc: [
+    {val:'stage1', label:'Ⅰ期（术后）'},
+    {val:'stage2_3', label:'Ⅱ~Ⅲ期（术后）'},
+    {val:'stage4', label:'Ⅳ期（转移瘤R0切除/毁损后）'},
+  ],
+  gc: [
+    {val:'gc_all', label:'R0切除术后（统一方案）'},
+  ],
+};
+
+function toggleDropdown(name) {
+  document.getElementById(name + '-menu').classList.toggle('show');
+}
+
+function selectFuCancer(type) {
+  fuCancerType = type;
+  const labels = {crc:'结直肠癌', gc:'胃癌'};
+  document.getElementById('fu-cancer-btn').innerHTML = '🔍 ' + labels[type] + ' ▼';
+  document.getElementById('fu-cancer-menu').classList.remove('show');
+  document.getElementById('fu-stage-area').style.display = 'block';
+  document.getElementById('fu-stage-label').textContent = type === 'gc' ? '术后状态' : '术后分期';
+  const stages = stageOptions[type];
+  document.getElementById('fu-stage-menu').innerHTML = stages.map(s =>
+    `<div class="dropdown-item" onclick="selectFuStage('${s.val}','${s.label}')">${s.label}</div>`
+  ).join('');
+}
+
+function selectFuStage(val, label) {
+  fuStageVal = val;
+  document.getElementById('fu-stage-btn').innerHTML = '📋 ' + label + ' ▼';
+  document.getElementById('fu-stage-menu').classList.remove('show');
+}
+
+function generateFollowup() {
+  if (!fuCancerType) { showToast('请先选择肿瘤类型'); return; }
+  if (!fuStageVal) { showToast('请先选择分期'); return; }
+  const surgeryDate = document.getElementById('fu-surgery-date').value;
+  let surgeryDateObj = null, surgeryDateStr = '';
+  if (surgeryDate) {
+    surgeryDateObj = new Date(surgeryDate);
+    surgeryDateStr = surgeryDate.replace(/-/g, '/');
+  }
+  const html = fuCancerType === 'crc'
+    ? buildCRCFollowup(fuStageVal, surgeryDateObj, surgeryDateStr)
+    : buildGCFollowup(fuStageVal, surgeryDateObj, surgeryDateStr);
+  document.getElementById('fu-result').innerHTML = html;
+}
+
+function buildCRCFollowup(stage, sDate, sDateStr) {
+  let schedule = [], content = {};
+  if (stage === 'stage1') {
+    schedule = [{period:'术后1~5年',freq:'每6个月一次'},{period:'5年后',freq:'每年一次'}];
+    content = {'每次随访':['体格检查（强调肛门指诊）','血CEA','肝脏超声检查'],'每年一次':['腹腔盆腔CT'],'结肠镜':['术后1年内进行结肠镜检查','术前梗阻未完成全结肠镜→术后3~6个月复查','无进展期腺瘤→3年内复查，之后5年一次']};
+  } else if (stage === 'stage2_3') {
+    schedule = [{period:'术后1~3年',freq:'每3个月一次'},{period:'术后3~5年',freq:'每6个月一次'},{period:'5年后',freq:'每年一次'}];
+    content = {'每次随访':['体格检查（强调肛门指诊）','血CEA','肝脏超声检查'],'每年一次':['腹腔盆腔CT（Ⅲ期或CEA/超声异常时）'],'结肠镜':['术后1年内进行结肠镜检查','术前梗阻未完成全结肠镜→术后3~6个月复查','无进展期腺瘤→3年内复查，之后5年一次']};
+  } else {
+    schedule = [{period:'术后1~3年',freq:'每3个月一次'},{period:'术后3~5年',freq:'每6个月一次'},{period:'5年后',freq:'每年一次'}];
+    content = {'每次随访':['体检','血CEA'],'每6~12个月':['胸腹腔盆腔增强CT'],'结肠镜':['结肠镜检查']};
+  }
+  let html = `<div style="background:#f0f8ff;border:2px solid #2980b9;border-radius:12px;padding:16px;margin-top:12px;">
+    <div style="font-size:16px;font-weight:700;color:#2980b9;text-align:center;margin-bottom:12px;">结直肠癌随访方案</div>`;
+  if (sDateStr) html += `<div style="font-size:13px;color:#7f8c8d;text-align:center;margin-bottom:10px;">手术日期：${sDateStr}</div>`;
+  html += `<div style="background:#fff;border-radius:8px;padding:12px;margin-bottom:12px;"><div style="font-size:14px;font-weight:600;margin-bottom:8px;">📊 随访频率</div>`;
+  schedule.forEach((s, i) => {
+    const colors = ['#2980b9','#27ae60','#8e44ad'];
+    html += `<div style="display:flex;align-items:center;margin-bottom:8px;"><div style="width:12px;height:12px;border-radius:50%;background:${colors[i%colors.length]};margin-right:10px;flex-shrink:0;"></div><div><b>${s.period}</b>：${s.freq}</div></div>`;
+  });
+  html += `</div><div style="background:#fff;border-radius:8px;padding:12px;"><div style="font-size:14px;font-weight:600;margin-bottom:8px;">📋 随访内容</div>`;
+  for (const [key, items] of Object.entries(content)) {
+    html += `<div style="margin-bottom:10px;"><div style="font-size:13px;font-weight:600;color:#2980b9;margin-bottom:4px;">${key}</div>`;
+    items.forEach(item => { html += `<div style="font-size:12px;color:#555;padding:2px 0 2px 12px;border-left:2px solid #2980b9;margin-bottom:2px;">• ${item}</div>`; });
+    html += `</div>`;
+  }
+  html += `</div>`;
+  if (sDate) {
+    const now = new Date();
+    const firstInterval = schedule[0].freq.includes('3') ? 3 : 6;
+    let nextVisit = new Date(sDate); nextVisit.setMonth(nextVisit.getMonth() + firstInterval);
+    while (nextVisit <= now) nextVisit.setMonth(nextVisit.getMonth() + firstInterval);
+    const diff = Math.ceil((nextVisit - now) / (1000*60*60*24));
+    html += `<div style="background:#eafaf1;border-radius:8px;padding:12px;margin-top:12px;text-align:center;">
+      <div style="font-size:14px;font-weight:600;color:#27ae60;">🩺 下次随访时间</div>
+      <div style="font-size:20px;font-weight:800;color:#27ae60;margin:4px 0;">${nextVisit.getFullYear()}/${String(nextVisit.getMonth()+1).padStart(2,'0')}/${String(nextVisit.getDate()).padStart(2,'0')}</div>
+      <div style="font-size:12px;color:#555;">距今 ${diff} 天</div></div>`;
+  }
+  html += `<div style="margin-top:10px;font-size:10px;color:#95a5a6;">数据来源：CSCO结直肠癌诊疗指南2024</div></div>`;
+  return html;
+}
+
+function buildGCFollowup(stage, sDate, sDateStr) {
+  let html = `<div style="background:#fef9e7;border:2px solid #f39c12;border-radius:12px;padding:16px;margin-top:12px;">
+    <div style="font-size:16px;font-weight:700;color:#f39c12;text-align:center;margin-bottom:12px;">胃癌随访方案</div>`;
+  if (sDateStr) html += `<div style="font-size:13px;color:#7f8c8d;text-align:center;margin-bottom:10px;">手术日期：${sDateStr}</div>`;
+  const timeline = [
+    {period:'前2年',freq:'每3~6个月',color:'#e74c3c'},
+    {period:'第3~5年',freq:'每6~12个月',color:'#f39c12'},
+    {period:'5年后',freq:'每年1次',color:'#27ae60'},
+  ];
+  html += `<div style="background:#fff;border-radius:8px;padding:12px;margin-bottom:12px;"><div style="font-size:14px;font-weight:600;margin-bottom:8px;">📊 随访频率</div>`;
+  timeline.forEach(t => {
+    html += `<div style="display:flex;align-items:center;margin-bottom:8px;"><div style="width:12px;height:12px;border-radius:50%;background:${t.color};margin-right:10px;flex-shrink:0;"></div><div><b>${t.period}</b>：${t.freq}</div></div>`;
+  });
+  html += `<div style="font-size:12px;color:#e74c3c;margin-top:4px;">⚠️ 80%的复发发生在术后2年内</div></div>`;
+  const content2 = {
+    '每次随访':['病史+体格检查','血常规','肝肾功能','CEA + CA19-9','Hp检测','营养评估','胸腹盆CT','胃镜'],
+    '第3~5年起调整':['CT改为每年1次'],
+    '结肠镜特殊说明':['术后1年内进行结肠镜检查','术前梗阻未完成全结肠镜→术后3~6个月复查','无进展期腺瘤→3年内复查，之后5年一次'],
+  };
+  html += `<div style="background:#fff;border-radius:8px;padding:12px;"><div style="font-size:14px;font-weight:600;margin-bottom:8px;">📋 随访内容</div>`;
+  for (const [key, items] of Object.entries(content2)) {
+    html += `<div style="margin-bottom:10px;"><div style="font-size:13px;font-weight:600;color:#f39c12;margin-bottom:4px;">${key}</div>`;
+    items.forEach(item => { html += `<div style="font-size:12px;color:#555;padding:2px 0 2px 12px;border-left:2px solid #f39c12;margin-bottom:2px;">• ${item}</div>`; });
+    html += `</div>`;
+  }
+  html += `</div>`;
+  html += `<div style="background:#fff;border-radius:8px;padding:12px;margin-top:12px;"><div style="font-size:14px;font-weight:600;margin-bottom:8px;">💡 要点提醒</div>
+    <div style="font-size:12px;color:#555;padding:4px 0;">• CEA+CA19-9联合检测敏感性高于单项</div>
+    <div style="font-size:12px;color:#555;padding:4px 0;">• 术后根除Hp可降低残胃癌风险</div>
+    <div style="font-size:12px;color:#555;padding:4px 0;">• 胃镜是发现局部复发的金标准，CT对胃壁病变敏感性有限</div>
+    <div style="font-size:12px;color:#555;padding:4px 0;">• 症状恶化时随时就诊评估</div></div>`;
+  if (sDate) {
+    const now = new Date();
+    const monthsSinceSurgery = (now.getFullYear() - sDate.getFullYear()) * 12 + now.getMonth() - sDate.getMonth();
+    let interval, period;
+    if (monthsSinceSurgery < 24) { interval = 4.5; period = '前2年（每3~6月）'; }
+    else if (monthsSinceSurgery < 60) { interval = 9; period = '第3~5年（每6~12月）'; }
+    else { interval = 12; period = '5年后（每年）'; }
+    let nextVisit = new Date(sDate); nextVisit.setMonth(nextVisit.getMonth() + Math.round(interval));
+    while (nextVisit <= now) nextVisit.setMonth(nextVisit.getMonth() + Math.round(interval));
+    const diff = Math.ceil((nextVisit - now) / (1000*60*60*24));
+    html += `<div style="background:#eafaf1;border-radius:8px;padding:12px;margin-top:12px;text-align:center;">
+      <div style="font-size:14px;font-weight:600;color:#27ae60;">🩺 下次随访时间</div>
+      <div style="font-size:13px;color:#555;">当前处于：${period}</div>
+      <div style="font-size:20px;font-weight:800;color:#27ae60;margin:4px 0;">${nextVisit.getFullYear()}/${String(nextVisit.getMonth()+1).padStart(2,'0')}/${String(nextVisit.getDate()).padStart(2,'0')}</div>
+      <div style="font-size:12px;color:#555;">距今 ${diff} 天</div></div>`;
+  }
+  html += `<div style="margin-top:10px;font-size:10px;color:#95a5a6;">数据来源：CSCO胃癌诊疗指南2024</div></div>`;
+  return html;
+}
+
+// ============ NRS-2002 ============
+function calcNRS() {
+  const q1 = parseInt(document.querySelector('input[name=q1]:checked').value);
+  const q2 = parseInt(document.querySelector('input[name=q2]:checked').value);
+  const q3 = parseInt(document.querySelector('input[name=q3]:checked').value);
+  const qage = parseInt(document.querySelector('input[name=qage]:checked').value);
+  const score = q1 + q2 + q3 + qage;
+  const resultEl = document.getElementById('nrss-result');
+  resultEl.className = 'nrss-result show ' + (score >= 3 ? 'risk' : 'low');
+  let label, desc;
+  if (score >= 3) {
+    label = '有营养风险'; desc = '总分≥3分，提示存在营养风险，建议请营养科会诊，制定营养支持计划。';
+  } else {
+    label = '暂无营养风险'; desc = '总分<3分，目前无营养风险，但需定期复查。';
+  }
+  resultEl.innerHTML = '<div class="nrss-result-label">评估结果</div><div class="nrss-result-score" style="color:'+(score>=3?'#f39c12':'#27ae60')+'">'+score+'分</div><div style="font-size:15px;font-weight:700;color:'+(score>=3?'#e67e22':'#27ae60')+';margin:6px 0;">'+label+'</div><div class="nrss-result-desc">'+desc+'</div><div style="font-size:11px;color:#888;margin-top:8px;">①体重变化'+q1+'分 ②摄食变化'+q2+'分 ③疾病应激'+q3+'分 ④年龄'+qage+'分</div>';
+}
+
+// ============ PG-SGA ============
+function calcPGSGA() {
+  const weight = parseInt(document.querySelector('input[name=pg_weight]:checked').value);
+  const disease = parseInt(document.querySelector('input[name=pg_disease]:checked').value);
+  const metabolic = parseInt(document.querySelector('input[name=pg_metabolic]:checked').value);
+  const muscle = parseInt(document.querySelector('input[name=pg_muscle]:checked').value);
+  const perf = parseInt(document.querySelector('input[name=pg_perf]:checked').value);
+  const score = weight + disease + metabolic + muscle + perf;
+  const totalEl = document.getElementById('pgsga-total');
+  totalEl.className = 'pgsga-total show';
+  let level, levelColor, interpretation;
+  if (score <= 1) { level = 'SGA-A（营养良好）'; levelColor = '#27ae60'; interpretation = '目前营养状况良好，维持当前饮食即可。'; }
+  else if (score <= 4) { level = 'SGA-B（中度营养不良）'; levelColor = '#f39c12'; interpretation = '建议营养干预，包括饮食指导和口服营养补充（ONS），必要时请营养科会诊。' + (score >= 3 ? ' 同时关注体能状态。' : ''); }
+  else if (score <= 8) { level = 'SGA-C（重度营养不良）'; levelColor = '#e74c3c'; interpretation = '需要积极的营养支持治疗，建议请临床营养师会诊，评估是否需要进行肠内或肠外营养。'; }
+  else { level = 'SGA-C（极重度 / 恶液质）'; levelColor = '#8e44ad'; interpretation = '恶液质状态，需多学科联合干预（营养科+肿瘤科+心理支持），预后不良风险高，需立即启动营养支持。'; }
+  totalEl.innerHTML = '<div class="pgsga-total-label">PG-SGA 评估结果</div><div class="pgsga-total-score">'+score+'分</div><div style="font-size:16px;font-weight:700;color:#fff;margin:4px 0;">'+level+'</div><div class="pgsga-interpret">'+interpretation+'</div><div style="font-size:11px;color:rgba(255,255,255,0.7);margin-top:8px;text-align:left;">评分构成：A体重'+weight+' + B疾病'+disease+' + C代谢'+metabolic+' + D肌肉'+muscle+' + E体能'+perf+'</div>';
+}
+</script>
+</body>
+</html>
