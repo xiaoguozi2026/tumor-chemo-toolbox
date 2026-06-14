@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>💊 老人用药提醒</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 16px;
+        }
+        .container {
+            max-width: 600px; margin: 0 auto;
+            background: white; border-radius: 24px;
+            padding: 24px; box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        .header { text-align: center; margin-bottom: 24px; }
+        .header h1 { font-size: 40px; color: #667eea; }
+        .header p { font-size: 22px; color: #888; margin-top: 6px; }
+
+        /* ===== 按钮 ===== */
+        .btn {
+            display: block; width: 100%;
+            font-size: 30px; padding: 18px 20px;
+            border: none; border-radius: 14px; cursor: pointer;
+            color: white; font-weight: bold;
+            transition: all 0.2s; margin-top: 12px;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .btn:active { transform: scale(0.97); }
+        .btn-blue  { background: linear-gradient(135deg, #667eea, #764ba2); }
+        .btn-green { background: linear-gradient(135deg, #2ecc71, #27ae60); }
+        .btn-orange{ background: linear-gradient(135deg, #f39c12, #e67e22); }
+        .btn-red   { background: linear-gradient(135deg, #e74c3c, #c0392b); }
+        .btn-gray  { background: #95a5a6; }
+
+        /* ===== 表单 ===== */
+        .form-group { margin-bottom: 20px; }
+        .form-group label {
+            display: block; font-size: 28px; color: #333;
+            margin-bottom: 6px; font-weight: bold;
+        }
+        .form-group input, .form-group select {
+            width: 100%; font-size: 28px; padding: 14px;
+            border: 3px solid #ddd; border-radius: 12px;
+            outline: none; transition: border-color 0.3s;
+        }
+        .form-group input:focus { border-color: #667eea; }
+        .time-row {
+            display: flex; gap: 8px; align-items: center; margin-top: 8px;
+        }
+        .time-row input { flex: 1; }
+        .btn-sm {
+            font-size: 24px; padding: 12px 18px; border: none;
+            border-radius: 10px; cursor: pointer; color: white;
+            white-space: nowrap; 
+            -webkit-tap-highlight-color: transparent;
+        }
+        .btn-sm:active { transform: scale(0.95); }
+        .btn-sm-red { background: #e74c3c; }
+        .btn-sm-blue { background: #667eea; }
+        .add-time-btn {
+            display: inline-flex; align-items: center; gap: 6px;
+            font-size: 22px; padding: 10px 18px; margin-top: 8px;
+        }
+        .form-actions { margin-top: 20px; }
+        .form-actions .btn + .btn { margin-top: 10px; }
+
+        /* ===== 药物列表 ===== */
+        .med-list { margin-top: 24px; }
+        .med-card {
+            background: #f8f9fa; padding: 20px; margin-bottom: 16px;
+            border-radius: 16px; border-left: 6px solid #667eea;
+        }
+        .med-card .name {
+            font-size: 32px; font-weight: bold; color: #667eea;
+        }
+        .med-card .dosage {
+            font-size: 26px; color: #555; margin-top: 4px;
+        }
+        .med-card .times {
+            margin-top: 8px;
+        }
+        .med-card .time-tag {
+            display: inline-block; font-size: 24px; padding: 6px 14px;
+            background: #e8f0fe; color: #333; border-radius: 8px;
+            margin: 4px 4px 0 0;
+        }
+        .med-card .card-actions {
+            display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;
+        }
+        .med-card .card-actions .btn-sm { flex: 1; text-align: center; }
+
+        .empty-state {
+            text-align: center; padding: 40px 20px; color: #bbb; font-size: 26px;
+        }
+        .empty-state .icon { font-size: 80px; margin-bottom: 12px; }
+
+        /* ===== 大号字体模式 ===== */
+        body.large .header h1 { font-size: 48px; }
+        body.large .header p { font-size: 28px; }
+        body.large .btn { font-size: 36px; padding: 22px 24px; }
+        body.large .form-group label { font-size: 34px; }
+        body.large .form-group input { font-size: 34px; padding: 18px; }
+        body.large .med-card .name { font-size: 38px; }
+        body.large .med-card .dosage { font-size: 30px; }
+        body.large .med-card .time-tag { font-size: 28px; padding: 8px 18px; }
+        body.large .btn-sm { font-size: 28px; padding: 14px 20px; }
+        body.large .empty-state { font-size: 30px; }
+
+        .font-toggle {
+            position: fixed; top: 12px; right: 12px; z-index: 999;
+            font-size: 20px; padding: 10px 16px;
+            background: rgba(255,255,255,0.9);
+            color: #333; border: 2px solid #667eea;
+            border-radius: 10px; cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* ===== 通知 ===== */
+        .toast {
+            position: fixed; top: 60px; left: 50%; transform: translateX(-50%);
+            padding: 16px 28px; border-radius: 12px; font-size: 24px;
+            color: white; z-index: 9999;
+            animation: fadeIn 0.3s, fadeOut 0.3s 2.2s;
+            white-space: nowrap; max-width: 90%;
+        }
+        .toast.ing { top: 80px; }
+        @keyframes fadeIn { from { opacity:0; top:20px; } to { opacity:1; } }
+        @keyframes fadeOut { from { opacity:1; } to { opacity:0; top:0; } }
+
+        /* ===== 导出弹窗 ===== */
+        .modal-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+            z-index: 5000; display: flex; align-items: center;
+            justify-content: center; padding: 20px;
+        }
+        .modal-box {
+            background: white; border-radius: 20px; padding: 30px;
+            max-width: 500px; width: 100%; text-align: center;
+        }
+        .modal-box h2 { font-size: 34px; color: #667eea; margin-bottom: 16px; }
+        .modal-box p { font-size: 24px; color: #333; line-height: 1.6; }
+        .modal-box .step {
+            background: #f0f4ff; padding: 14px; margin: 10px 0;
+            border-radius: 10px; border-left: 5px solid #667eea;
+            text-align: left;
+        }
+        .modal-box .step strong { color: #667eea; }
+        .modal-box .close-btn { margin-top: 16px; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+    <button class="font-toggle" onclick="toggleFont()">🔍 大</button>
+
+    <!-- ==================== 导出指引弹窗 ==================== -->
+    <div id="exportModal" class="modal-overlay hidden">
+        <div class="modal-box">
+            <h2>📅 导出到手机日历</h2>
+            <p>点击下方按钮后，会下载一个日历文件<br>按照以下步骤操作：</p>
+            <div class="step">
+                <strong>📱 苹果手机：</strong><br>
+                下载后 → 点击文件 → 点"添加" → 搞定 ✅
+            </div>
+            <div class="step">
+                <strong>📱 安卓手机：</strong><br>
+                下载后 → 通知栏点击文件 → 选择"日历"打开 → 导入 ✅
+            </div>
+            <p style="color:#666; font-size:22px; margin-top:12px;">
+                ⏰ 之后每天到点手机会准时响铃提醒！
+            </p>
+            <button class="btn btn-green close-btn" onclick="closeModal('exportModal')">👍 知道了</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- 标题 -->
+        <div class="header">
+            <h1>💊 用药提醒</h1>
+            <p>添加药物 · 导出到日历 · 准时响铃</p>
+        </div>
+
+        <!-- 添加新药 -->
+        <button class="btn btn-blue" onclick="showForm()">➕ 添加新药</button>
+
+        <!-- 表单 -->
+        <div id="addForm" class="hidden" style="margin-top:20px;">
+            <div class="form-group">
+                <label>💊 药名：</label>
+                <input type="text" id="medName" placeholder="例如：降压药">
+            </div>
+            <div class="form-group">
+                <label>📏 剂量（每次）：</label>
+                <input type="text" id="medDosage" placeholder="例如：1片">
+            </div>
+            <div class="form-group">
+                <label>⏰ 吃药时间：</label>
+                <div id="timeInputs">
+                    <div class="time-row">
+                        <input type="time" class="time-field" value="08:00">
+                        <button class="btn-sm btn-sm-red" onclick="removeTime(this)">✕</button>
+                    </div>
+                </div>
+                <button class="btn-sm btn-sm-blue add-time-btn" onclick="addTimeField()">➕ 再加一个时间</button>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-green" onclick="addMed()">✅ 保存药物</button>
+                <button class="btn btn-gray" onclick="hideForm()">取消</button>
+            </div>
+        </div>
+
+        <!-- 药物列表 -->
+        <div class="med-list" id="medList">
+            <div class="empty-state" id="emptyState">
+                <div class="icon">📭</div>
+                <p>还没有添加药物</p>
+                <p>点击上方"添加新药"开始</p>
+            </div>
+        </div>
+
+        <!-- 导出按钮（有药物时才显示） -->
+        <div id="exportSection" class="hidden" style="margin-top:16px;">
+            <button class="btn btn-orange" onclick="exportToCalendar()">
+                📅 一键导出到手机日历
+            </button>
+            <p style="font-size:20px; text-align:center; color:#888; margin-top:8px;">
+                点击后下载文件 → 导入日历 → 每天准时响铃提醒
+            </p>
+            <button class="btn btn-red" onclick="clearAll()" style="margin-top:20px;">
+                🗑️ 清空所有药物
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ======================== 数据管理 ========================
+        let meds = JSON.parse(localStorage.getItem('medreminder_meds') || '[]');
+
+        function save() {
+            localStorage.setItem('medreminder_meds', JSON.stringify(meds));
+            render();
+        }
+
+        // ======================== 表单 ========================
+        function showForm() {
+            document.getElementById('addForm').classList.remove('hidden');
+            // 重置时间输入
+            const container = document.getElementById('timeInputs');
+            container.innerHTML = '<div class="time-row"><input type="time" class="time-field" value="08:00"><button class="btn-sm btn-sm-red" onclick="removeTime(this)">✕</button></div>';
+        }
+        function hideForm() {
+            document.getElementById('addForm').classList.add('hidden');
+        }
+
+        function addTimeField() {
+            const container = document.getElementById('timeInputs');
+            const row = document.createElement('div');
+            row.className = 'time-row';
+            row.innerHTML = '<input type="time" class="time-field" value="12:00"><button class="btn-sm btn-sm-red" onclick="removeTime(this)">✕</button>';
+            container.appendChild(row);
+        }
+        function removeTime(btn) {
+            const rows = document.querySelectorAll('#timeInputs .time-row');
+            if (rows.length <= 1) { toast('至少保留一个时间', 'orange'); return; }
+            btn.parentElement.remove();
+        }
+
+        function getTimes() {
+            return Array.from(document.querySelectorAll('.time-field'))
+                       .map(t => t.value)
+                       .filter(t => t);
+        }
+
+        function addMed() {
+            const name = document.getElementById('medName').value.trim();
+            const dosage = document.getElementById('medDosage').value.trim();
+            const times = getTimes();
+            if (!name) { toast('请输入药名！', 'red'); return; }
+            if (!dosage) { toast('请输入剂量！', 'red'); return; }
+            if (times.length === 0) { toast('请至少设置一个时间！', 'red'); return; }
+
+            meds.push({ id: Date.now(), name, dosage, times });
+            save();
+            hideForm();
+            document.getElementById('medName').value = '';
+            document.getElementById('medDosage').value = '';
+            toast('✅ 添加成功！', 'green');
+        }
+
+        // ======================== 渲染 ========================
+        function render() {
+            const list = document.getElementById('medList');
+            const empty = document.getElementById('emptyState');
+            const exportSec = document.getElementById('exportSection');
+
+            if (meds.length === 0) {
+                empty.classList.remove('hidden');
+                list.innerHTML = '<div class="empty-state" id="emptyState"><div class="icon">📭</div><p>还没有添加药物</p><p>点击上方"添加新药"开始</p></div>';
+                exportSec.classList.add('hidden');
+                return;
+            }
+
+            empty.classList.add('hidden');
+            exportSec.classList.remove('hidden');
+
+            let html = '';
+            meds.forEach(m => {
+                const timeTags = m.times.map(t => `<span class="time-tag">⏰ ${t}</span>`).join('');
+                html += `
+                    <div class="med-card">
+                        <div class="name">💊 ${m.name}</div>
+                        <div class="dosage">📏 每次 ${m.dosage}</div>
+                        <div class="times">${timeTags}</div>
+                        <div class="card-actions">
+                            <button class="btn-sm btn-sm-blue" onclick="exportOne(${m.id})">📅 导出到日历</button>
+                            <button class="btn-sm btn-sm-red" onclick="deleteMed(${m.id})">🗑️ 删除</button>
+                        </div>
+                    </div>
+                `;
+            });
+            list.innerHTML = html;
+        }
+
+        // ======================== 删除 ========================
+        function deleteMed(id) {
+            meds = meds.filter(m => m.id !== id);
+            save();
+            toast('已删除', 'gray');
+        }
+        function clearAll() {
+            if (!confirm('确定要清空所有药物吗？')) return;
+            meds = [];
+            save();
+            toast('已清空', 'gray');
+        }
+
+        // ======================== 📅 导出到日历 ========================
+        function pad2(n) { return String(n).padStart(2, '0'); }
+
+        function buildIcs(id, name, dosage, times) {
+            const now = new Date();
+            const dateStr = now.getFullYear() + pad2(now.getMonth()+1) + pad2(now.getDate());
+
+            let events = '';
+            times.forEach((t, idx) => {
+                const hhmm = t.replace(':', '');
+                const uid = `med-${id}-${idx}@medreminder`;
+                events += [
+                    'BEGIN:VEVENT',
+                    'UID:' + uid,
+                    'DTSTAMP:' + dateStr + 'T120000',
+                    'DTSTART:' + dateStr + 'T' + hhmm + '00',
+                    'RRULE:FREQ=DAILY',
+                    'DURATION:PT5M',
+                    'SUMMARY:💊 ' + name,
+                    'DESCRIPTION:剂量：' + dosage + '\\n每天' + t + '服用',
+                    'BEGIN:VALARM',
+                    'TRIGGER:-PT5M',
+                    'ACTION:DISPLAY',
+                    'DESCRIPTION:该吃' + name + '了！(' + dosage + ')',
+                    'END:VALARM',
+                    'END:VEVENT'
+                ].join('\r\n');
+            });
+
+            return [
+                'BEGIN:VCALENDAR',
+                'VERSION:2.0',
+                'PRODID:-//用药提醒//CN',
+                'CALSCALE:GREGORIAN',
+                'METHOD:PUBLISH',
+                events,
+                'END:VCALENDAR'
+            ].join('\r\n');
+        }
+
+        function downloadIcs(content, filename) {
+            const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function exportOne(id) {
+            const m = meds.find(x => x.id === id);
+            if (!m) return;
+            document.getElementById('exportModal').classList.remove('hidden');
+            const ics = buildIcs(m.id, m.name, m.dosage, m.times);
+            downloadIcs(ics, `用药提醒_${m.name}.ics`);
+            toast('📅 文件已下载，按提示导入日历！', 'orange');
+        }
+
+        function exportToCalendar() {
+            if (meds.length === 0) { toast('还没有药物！', 'red'); return; }
+            document.getElementById('exportModal').classList.remove('hidden');
+
+            let allIcs = '';
+            meds.forEach(m => {
+                allIcs += buildIcs(m.id, m.name, m.dosage, m.times) + '\r\n';
+            });
+            // Merge: wrap all VEVENTs in one VCALENDAR
+            const merged = [
+                'BEGIN:VCALENDAR',
+                'VERSION:2.0',
+                'PRODID:-//用药提醒//CN',
+                'CALSCALE:GREGORIAN',
+                'METHOD:PUBLISH',
+                meds.map(m => {
+                    return m.times.map((t, idx) => {
+                        const now = new Date();
+                        const dateStr = now.getFullYear() + pad2(now.getMonth()+1) + pad2(now.getDate());
+                        const hhmm = t.replace(':', '');
+                        return [
+                            'BEGIN:VEVENT',
+                            'UID:med-' + m.id + '-' + idx + '@medreminder',
+                            'DTSTAMP:' + dateStr + 'T120000',
+                            'DTSTART:' + dateStr + 'T' + hhmm + '00',
+                            'RRULE:FREQ=DAILY',
+                            'DURATION:PT5M',
+                            'SUMMARY:💊 ' + m.name,
+                            'DESCRIPTION:剂量：' + m.dosage + '\\n每天' + t + '服用',
+                            'BEGIN:VALARM',
+                            'TRIGGER:-PT5M',
+                            'ACTION:DISPLAY',
+                            'DESCRIPTION:该吃' + m.name + '了！(' + m.dosage + ')',
+                            'END:VALARM',
+                            'END:VEVENT'
+                        ].join('\r\n');
+                    }).join('\r\n');
+                }).join('\r\n'),
+                'END:VCALENDAR'
+            ].join('\r\n');
+
+            downloadIcs(merged, '用药提醒_全部药物.ics');
+            toast('📅 已下载，按步骤导入日历！', 'orange');
+        }
+
+        // ======================== Toast ========================
+        function toast(msg, color) {
+            const el = document.createElement('div');
+            el.className = 'toast';
+            el.textContent = msg;
+            const c = { green:'#2ecc71', red:'#e74c3c', orange:'#f39c12', gray:'#95a5a6' };
+            el.style.background = c[color] || '#333';
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 2500);
+        }
+
+        // ======================== 弹窗 ========================
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        // ======================== 大字模式 ========================
+        function toggleFont() {
+            document.body.classList.toggle('large');
+            const btn = document.querySelector('.font-toggle');
+            btn.textContent = document.body.classList.contains('large') ? '🔍 小' : '🔍 大';
+        }
+
+        // ======================== 首次弹窗提醒 ========================
+        window.onload = function() {
+            render();
+            if (!localStorage.getItem('medreminder_guide')) {
+                setTimeout(() => {
+                    document.getElementById('exportModal').classList.remove('hidden');
+                    localStorage.setItem('medreminder_guide', '1');
+                }, 500);
+            }
+        };
+    </script>
+</body>
+</html>
